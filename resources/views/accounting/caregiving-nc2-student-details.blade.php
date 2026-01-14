@@ -1,0 +1,278 @@
+<div class="student-details">
+    <!-- Student Header -->
+    <div class="student-header mb-4">
+        <div class="d-flex align-items-center">
+            <div class="student-avatar me-3">
+                <div class="avatar-circle bg-primary text-white d-flex align-items-center justify-content-center" 
+                     style="width: 60px; height: 60px; border-radius: 12px; font-size: 24px; font-weight: bold;">
+                    {{ strtoupper(substr($student->name, 0, 1)) }}
+                </div>
+            </div>
+            <div class="student-info">
+                <h4 class="fw-bold mb-1">{{ $student->name }}</h4>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge bg-primary">
+                        <i class="bi bi-people me-1"></i>{{ preg_replace('/\s*[-–—]\s*.*$/', '', $student->batch) }}
+                    </span>
+                    <span class="badge bg-secondary">
+                        <i class="bi bi-book me-1"></i>{{ $student->uploadedFile->course ?? 'CARE GIVING NC II' }}
+                    </span>
+                    @if($student->vc_info)
+                        <span class="badge bg-warning text-dark">
+                            <i class="bi bi-person-vcard me-1"></i>VC: {{ $student->vc_info }}
+                        </span>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Info Cards -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="info-card">
+                <div class="info-card-header">
+                    <i class="bi bi-cash-stack"></i>
+                    <span class="ms-2 fw-bold">Payment Summary</span>
+                    <small class="text-muted ms-2">{{ $student->uploadedFile->course ?? 'CARE GIVING NC II' }}</small>
+                </div>
+                <div class="info-card-body">
+                    @php
+                        $regularPaid = max(0, ($totalPaid ?? 0) - ($miscTotal ?? 0));
+                    @endphp
+                    <div class="summary-stats">
+                        <div class="stat-item">
+                            <div class="stat-number">{{ $student->payments->count() }}</div>
+                            <div class="stat-label">Total Payments</div>
+                        </div>
+
+                        <div class="stat-item">
+                            <div class="stat-number text-success">₱{{ number_format($regularPaid, 2) }}</div>
+                            <div class="stat-label">Regular Payments</div>
+                        </div>
+
+                        @if($miscTotal > 0)
+                            <div class="stat-item">
+                                <div class="stat-number text-warning">₱{{ number_format($miscTotal, 2) }}</div>
+                                <div class="stat-label">Misc Fees</div>
+                            </div>
+                        @endif
+
+                        <div class="stat-item bg-success text-white">
+                            <div class="stat-number">₱{{ number_format($totalPaid, 2) }}</div>
+                            <div class="stat-label text-white">Total Paid</div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+<!-- //new -->
+    <!-- PAYMENT BREAKDOWN with Custom Payment Button -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="section-header">
+        <h5 class="fw-bold mb-0">
+            <i class="bi bi-grid-3x3-gap"></i>
+            <span class="ms-2">PAYMENT BREAKDOWN - {{ $student->uploadedFile->course ?? 'CARE GIVING NC II' }}</span>
+        </h5>
+    </div>
+    <button type="button" class="btn btn-success" onclick="window.parent.openCaregivingNC2CustomPaymentModal({{ $student->id }})">
+        <i class="bi bi-plus-circle me-1"></i> Add Custom Payment
+    </button>
+</div>
+
+    <div class="row g-3 mb-4">
+        @foreach($caregivingNC2PaymentTypes as $type)
+            @php
+                $payments = $paymentsByType[$type->payment_key] ?? collect([]);
+                $typeTotal = $payments->sum('amount');
+                $paymentCount = $payments->count();
+                $maxPayments = $type->max_payments ?? 1;
+                $canAddMore = $paymentCount < $maxPayments;
+            @endphp
+            <div class="col-xl-3 col-lg-4 col-md-6">
+                <div class="payment-card 
+                    {{ $type->is_misc_fee ? 'misc-card' : '' }}" 
+                    style="cursor: default; height: 100%;">
+                    
+                    <div class="payment-card-header">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="payment-type">{{ $type->label }}</span>
+                            <div class="d-flex align-items-center gap-2">
+                                @if($maxPayments > 1)
+                                    <span class="payment-count">{{ $paymentCount }}/{{ $maxPayments }}</span>
+                                @endif
+                                @if($canAddMore)
+                                    <button type="button" class="btn btn-sm btn-outline-success"
+                                            onclick="openCaregivingNC2PaymentModal(
+                                                {{ $student->id }}, 
+                                                '{{ $type->payment_key }}', 
+                                                '{{ $type->label }}', 
+                                                {{ $maxPayments }}
+                                            )">
+                                        <i class="bi bi-plus"></i> Add
+                                    </button>
+                                @else
+                                    <span class="badge bg-success">Full</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="payment-card-body p-2" style="min-height: 120px;">
+                        <div class="payment-amount {{ $type->is_misc_fee ? 'text-warning' : 'text-success' }}">
+                            ₱{{ number_format($typeTotal, 2) }}
+                        </div>
+
+                        @if($payments->isNotEmpty())
+                            <div class="payment-details mt-3">
+                                @foreach($payments as $payment)
+                                    <div class="payment-box position-relative {{ str_contains(strtoupper($payment->notes ?? ''), 'VC') ? 'vc-detected' : '' }}"
+                                        onclick="openCaregivingNC2PaymentModal(
+                                            {{ $student->id }},
+                                            '{{ $type->payment_key }}',
+                                            '{{ $type->label }}',
+                                            {{ $maxPayments }},
+                                            {{ $payment->id }}
+                                        )">
+
+                                        <!-- Delete Button (top-right) -->
+                                        <button type="button"
+                                                class="btn btn-sm btn-danger position-absolute top-0 end-0 mt-1 me-1 px-1 py-0 delete-payment-btn"
+                                                style="font-size: 0.75rem; line-height: 1; width: 20px; height: 20px; z-index: 10;"
+                                                title="Delete this payment"
+                                                data-bs-toggle="tooltip"
+                                                data-payment-id="{{ $payment->id }}"
+                                                onclick="event.stopPropagation(); event.preventDefault(); confirmDeletePayment({{ $payment->id }});">
+                                            ×
+                                        </button>
+
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <small class="fw-semibold">₱{{ number_format($payment->amount, 2) }}</small>
+                                                @if($payment->or_number)
+                                                    <small class="ms-2 badge bg-info">{{ $payment->or_number }}</small>
+                                                @endif
+                                            </div>
+                                            @if(str_contains(strtoupper($payment->notes ?? ''), 'VC'))
+                                                <span class="vc-badge">VC</span>
+                                            @endif
+                                        </div>
+
+                                        @if($payment->payment_date)
+                                            <small class="text-muted d-block">
+                                                {{ \Carbon\Carbon::parse($payment->payment_date)->format('M d, Y') }}
+                                            </small>
+                                        @endif
+
+                                        @if($payment->notes && !str_contains(strtoupper($payment->notes), 'VC'))
+                                            <small class="text-muted d-block text-truncate" style="max-width: 200px;">
+                                                {{ $payment->notes }}
+                                            </small>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @else
+                            <div class="no-payments text-center py-4">
+                                <small class="text-muted d-block">No payments yet</small>
+                            </div>
+                        @endif
+                    </div>
+                    
+                    <div class="payment-card-footer d-flex justify-content-center">
+                        <small class="text-muted">
+                            @if($type->payment_key === 'misc_fee')
+                                <i class="bi bi-info-circle me-1"></i>Additional fee
+                            @else
+                                <i class="bi bi-credit-card me-1"></i>Single payment
+                            @endif
+                        </small>
+                    </div>
+
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    <!-- Recent Payments -->
+    <div class="section-header mb-3">
+        <h5 class="fw-bold mb-0">
+            <i class="bi bi-clock-history"></i>
+            <span class="ms-2">RECENT PAYMENTS</span>
+        </h5>
+    </div>
+
+    <div class="recent-payments">
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Amount</th>
+                        <th>OR #</th>
+                        <th>Notes</th>
+                        
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($student->payments->sortByDesc('payment_date') as $payment)
+                        @php
+                            $isVC = str_contains(strtoupper($payment->notes ?? ''), 'VC') || $payment->payment_key === 'misc_fee';
+                        @endphp
+                        <tr>
+                            <td>
+                                @if($payment->payment_date)
+                                    {{ \Carbon\Carbon::parse($payment->payment_date)->format('M d, Y') }}
+                                @else
+                                    <span class="text-muted">-</span>
+                                @endif
+                        </td>
+                            <td>
+                                <span class="badge 
+                                    {{ $payment->is_misc_fee ? 'bg-warning text-dark' : 'bg-primary text-white' }}">
+                                    {{ $payment->payment_type }}
+                                </span>
+                            </td>
+                            <td class="fw-bold {{ $payment->is_misc_fee ? 'text-warning' : 'text-success' }}">
+                                ₱{{ number_format($payment->amount, 2) }}
+                            </td>
+                            <td>
+                                @if($payment->or_number)
+                                    <span class="badge bg-info">{{ $payment->or_number }}</span>
+                                @else
+                                    <span class="text-muted">-</span>
+                                @endif
+                            </td>
+                            <td class="text-truncate" style="max-width: 150px;">
+                                {{ $payment->notes ?? '-' }}
+                            </td>
+                            
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">
+                                No payment records found
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+function openCaregivingNC2PaymentModal(studentId, paymentKey, paymentLabel, maxPayments, paymentId = null) {
+    // Use the existing payment modal from the main dashboard
+    window.parent.openPaymentBreakdownModal(
+        studentId,
+        paymentKey === 'misc_fee' ? 'Miscellaneous Fee' : paymentLabel,
+        paymentId
+    );
+}
+
+
+</script>
